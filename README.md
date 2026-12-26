@@ -3,9 +3,9 @@
 > **Note:** This repository has been upgraded to **v2.0**.
 > If you are looking for the **Basic Function Calling (v1.0)** version, please check the [v1-basic branch](https://github.com/hwan6615/RAG-Agent-Demo/tree/v1-basic).
 
-이 프로젝트는 대규모 도구 데이터셋(Salesforce xLAM)을 기반으로, 사용자의 질문을 분석하여 스스로 계획(Plan)하고, 도구를 검색(Retrieve) 및 실행(Execute)하며, 오류 발생 시 스스로 수정(Self-Correction)하는 자율형 AI 에이전트입니다.
+이 프로젝트는 대규모 도구 데이터셋(Salesforce xLAM)을 기반으로, 사용자의 질문을 분석하여 스스로 계획(Plan)하고, 도구를 검색(Retrieve) 및 실행(Execute)하며, 오류가 나면 메시지를 읽고 다시 시도하는 에이전트입니다.
 
-단순한 RAG(검색 증강 생성)를 넘어, Hybrid Retrieval(BM25 + Vector)과 Real-time API 연동을 결합하여 실용성과 정확도를 극대화했습니다.
+BM25와 임베딩을 결합한 도구 검색에 실제 웹 검색을 연동했습니다.
 
 ---
 
@@ -17,7 +17,7 @@
 | **실행 흐름** | 검색 → 실행 (단발성) | ReAct 패턴 (계획 → 실행 → 검증 → 수정 루프) |
 | **오류 처리** | 오류 발생 시 중단 | Self-Correction (에러 메시지 분석 후 재시도) |
 | **실행 환경** | 100% Mock (시뮬레이션) | Hybrid Execution (실제 웹 검색 + 시뮬레이션) |
-| **확장성** | 단순 도구 매칭 | Tool Description Tuning (SEO) 적용 |
+| **도구 설명** | 원본 그대로 | 웹 검색 도구의 설명에 한국어 키워드 보강 |
 
 ---
 
@@ -33,20 +33,20 @@
 
 ## ⚡ 주요 핵심 기능
 1. Hybrid Retrieval Engine (BM25 + Vector)
-   - 문제: "AI 트렌드" 같은 고유명사나 특정 키워드가 포함된 질문에서 Vector Search만으로는 정확한 도구를 찾기 어려운 한계(Retrieval Miss) 발생.
-   - 해결: 키워드 매칭에 강한 BM25 알고리즘과 의미 파악에 강한 OpenAI Embedding을 결합하여 검색 정확도를 비약적으로 향상시켰습니다.
-   - SEO 최적화: 도구 설명(Description)에 한국어/영어 키워드를 전략적으로 배치하여 검색 순위(Ranking)를 튜닝했습니다.
+   - 문제: "AI 트렌드" 같은 고유명사나 특정 키워드가 포함된 질문에서 Vector Search만으로는 맞는 도구를 놓치는 경우가 있었습니다.
+   - 해결: 키워드 매칭에 강한 BM25 알고리즘과 의미 파악에 강한 OpenAI Embedding을 결합했습니다. 임베딩 0.7, BM25 0.3의 비율로 점수를 합치고, 후보 20개를 gpt-4o-mini가 다시 골라 줄입니다.
+   - 도구 설명 보강: 웹 검색 도구의 설명(Description)에 한국어 키워드를 넣어 한국어 질문에서도 찾히게 했습니다.
 
 2. Self-Correction Loop (자가 수정)
    - 기능: 에이전트가 도구를 실행하다가 에러(예: 필수 인자 누락, API 호출 실패)가 발생하면, 에러 메시지를 읽고 스스로 파라미터를 수정하여 재시도합니다.
-   - 효과: 일회성 답변 실패를 방지하고, 복잡한 사용자 요청에도 강건한(Robust) 대응이 가능합니다.
+   - 제한: 계획과 실행을 최대 5단계까지 반복하고, 넘으면 중단했다고 답합니다.
 
 3. Real-world & Mock Hybrid Execution
    - Real-time Search: Tavily API를 연동하여 '웹 검색', '최신 뉴스' 관련 요청 시 실제 인터넷 정보를 가져와 답변합니다.
-   - Smart Simulation: 날씨, 주식 등 API 접근이 제한된 도구는 Rich Mock Data를 반환하여 실제와 유사한 사용자 경험을 제공하며, 그 외 수만 개의 도구는 Generic Mock으로 처리하여 확장성을 확보했습니다.
+   - Smart Simulation: 날씨, 주식 등 API 접근이 제한된 도구는 미리 정한 모의 데이터를 반환합니다. 나머지 도구는 실행하지 않고 모의 응답을 돌려줍니다(기본 도구 약 1,300개).
 
 4. Transparent Reasoning (XAI)
-   - Streamlit UI: 에이전트의 내부 사고 과정인 Retrieval → Plan → Execution → Final Answer의 전 과정을 투명하게 시각화하여 디버깅 및 사용자 신뢰도를 높였습니다.
+   - Streamlit UI: 에이전트의 내부 사고 과정인 Retrieval → Plan → Execution → Final Answer의 전 과정을 시각화합니다.
 
 ---
 
@@ -153,6 +153,11 @@ uv run streamlit run app.py
 ---
 
 ## 💡 Engineering Insights
-   - Data-Driven Retrieval: 단순한 도구 설명뿐만 아니라 한국어/영어 키워드를 혼합한 SEO(Search Engine Optimization) 기법을 적용하여 검색 정확도를 30% 이상 개선했습니다.
-   - Hybrid Mocking Strategy: 모든 API를 연결할 수 없는 현실적인 제약을 극복하기 위해, Core Features(Real)와 Long-tail Features(Mock)를 이원화하여 시스템의 완성도와 확장성을 동시에 잡았습니다.
-   - Cost Efficiency: gpt-4o-mini와 가벼운 BM25 알고리즘을 활용하여 최소한의 비용으로 고성능 에이전트 시스템을 구축했습니다.
+   - Hybrid Mocking Strategy: 모든 API를 연결할 수 없어, 웹 검색만 실제로 실행하고 나머지는 모의 응답으로 나눴습니다.
+
+---
+
+## 한계
+- 검색 방식별 도구 선택 정확도와 재시도의 효과는 정량 평가하지 않았습니다.
+- 웹 검색을 제외한 도구는 실제로 실행하지 않습니다.
+- 이후 다른 프로젝트([paper-research-agent](https://github.com/hwan6615/paper-research-agent))에서 도구 검색을 정량 평가했습니다. 그 조건에서는 하이브리드 검색이 도움이 되지 않았고, 도구 설명을 보강한 벡터 검색이 효과가 있었습니다.
